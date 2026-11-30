@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format is based on
 - The ratings setting is now the default: whose win rates each draft starts on. Clicking the draft
   overlay's header still switches between them, for the draft you're in, and no longer changes the
   setting.
+- Settings is in two boxes: Your data (the 17Lands token and saving on this Mac) and Overlays (which
+  ones show, their size and the default ratings).
 
 ## [0.1.0] - 2026-11-21
 

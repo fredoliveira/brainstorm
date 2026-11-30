@@ -1,7 +1,9 @@
 //! The Settings window (⌘,). Everything is saved the moment it is set.
 
 use gpui_kit::component::button::*;
+use gpui_kit::component::group_box::{GroupBox, GroupBoxVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::separator::Separator;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
 use gpui_kit::*;
@@ -15,9 +17,10 @@ use crate::{Shared, apply_appearance, paths};
 
 // Sizes, in points.
 const WIDTH: f32 = 520.;
-const HEIGHT: f32 = 640.;
+const HEIGHT: f32 = 700.;
 const PADDING: f32 = 20.;
-const SECTION_GAP: f32 = 22.;
+const GROUP_GAP: f32 = 22.;
+const BOX_PADDING: f32 = 14.;
 const GAP: f32 = 8.;
 const TEXT: f32 = 13.;
 const SMALL_TEXT: f32 = 11.;
@@ -140,6 +143,7 @@ impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (bg, fg, muted, danger) = (theme.background, theme.foreground, theme.muted_foreground, theme.danger);
+        let border = theme.border;
         let status = self.feed.read(cx).status.clone();
         let settings = status.settings.clone();
         let token_empty = self.token.read(cx).value().trim().is_empty();
@@ -162,7 +166,22 @@ impl Render for SettingsView {
             }
             None => caption(about_token),
         };
-        let section = |label: &'static str| v_flex().w_full().gap(px(GAP)).child(div().font_medium().child(label));
+        // One part of a group: a control or two and the caption that explains them.
+        let part = || v_flex().w_full().gap(px(GAP));
+        let heading = |label: &'static str| div().font_medium().child(label);
+        // The two things there are to set: what happens to what the log says, and what is
+        // drawn over Arena. Each is a titled box, with a line between its parts. The box has
+        // a border as well as its fill, which is all but the window's own colour in dark mode.
+        let group = |title: &'static str| {
+            GroupBox::new()
+                .id(title)
+                .fill()
+                .gap(px(GAP))
+                .title(div().font_semibold().text_color(fg).child(title))
+                .content_style(
+                    StyleRefinement::default().p(px(BOX_PADDING)).gap(px(BOX_PADDING)).border_1().border_color(border),
+                )
+        };
 
         let state = self.state.clone();
         let groups = h_flex().gap(px(GAP)).children(Group::EVERY.map(|group| {
@@ -175,6 +194,67 @@ impl Render for SettingsView {
             if group == settings.group { button.primary() } else { button }
         }));
 
+        let token = part()
+            .child(heading("17Lands token"))
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap(px(GAP))
+                    .child(div().flex_1().child(Input::new(&self.token).mask_toggle()))
+                    .child(
+                        Button::new("save-token")
+                            .primary()
+                            .label("Save")
+                            .disabled(token_empty)
+                            .on_click(cx.listener(|this, _, window, cx| this.save_token(window, cx))),
+                    )
+                    .children(settings.token.is_some().then(|| {
+                        Button::new("remove-token")
+                            .label("Remove")
+                            .on_click(cx.listener(|this, _, _, cx| this.remove_token(cx)))
+                    })),
+            )
+            .child(token_caption);
+        let archive = part()
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_between()
+                    .child(self.switch("save", "Save drafts and games on this Mac", settings.save, |s, on| s.save = on))
+                    .child(Button::new("show-archive").small().label("Show in Finder").on_click(|_, _, cx| {
+                        // Nothing is saved until the first draft or game, so the folder
+                        // may not be there yet.
+                        let dir = paths::archive_dir();
+                        match std::fs::create_dir_all(&dir) {
+                            Ok(()) => cx.open_with_system(&dir),
+                            Err(err) => log::warn!(target: "brainstorm", "{}: {err}", dir.display()),
+                        }
+                    })),
+            )
+            .child(caption(format!(
+                "One file per day in {}. Nothing leaves this Mac unless a 17Lands token is set.",
+                paths::archive_dir().display()
+            )));
+        let shown = part()
+            .child(self.switch("draft-overlay", "Card ratings while drafting", settings.draft_overlay, |s, on| {
+                s.draft_overlay = on
+            }))
+            .child(self.switch(
+                "deck-overlay",
+                "What's left in your library while playing",
+                settings.deck_overlay,
+                |s, on| s.deck_overlay = on,
+            ))
+            .child(self.switch("compact", "Smaller overlays", settings.compact, |s, on| s.compact = on))
+            .child(caption(
+                "Beside Arena's window, only while Arena is in front. Hover a row to see the card.".to_string(),
+            ));
+        let ratings = part().child(heading("Default ratings")).child(groups).child(caption(format!(
+            "Whose games the win rates come from when a draft starts: all of 17Lands' players, or its top, \
+             middle or bottom ones. Click the draft overlay's header to switch for the draft you're in. {}",
+            fetched(cards::store().newest_ratings())
+        )));
+
         let title_bar = title_bar("Settings", None, cx);
         let content = v_flex()
             .flex_1()
@@ -182,80 +262,11 @@ impl Render for SettingsView {
             .text_size(px(TEXT))
             .px(px(PADDING))
             .pb(px(PADDING))
-            // The title bar is the space above the first section.
+            // The title bar is the space above the first group.
             .pt(px(GAP))
-            .gap(px(SECTION_GAP))
-            .child(
-                section("17Lands token")
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap(px(GAP))
-                            .child(div().flex_1().child(Input::new(&self.token).mask_toggle()))
-                            .child(
-                                Button::new("save-token")
-                                    .primary()
-                                    .label("Save")
-                                    .disabled(token_empty)
-                                    .on_click(cx.listener(|this, _, window, cx| this.save_token(window, cx))),
-                            )
-                            .children(settings.token.is_some().then(|| {
-                                Button::new("remove-token")
-                                    .label("Remove")
-                                    .on_click(cx.listener(|this, _, _, cx| this.remove_token(cx)))
-                            })),
-                    )
-                    .child(token_caption),
-            )
-            .child(
-                section("Your data")
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .justify_between()
-                            .child(self.switch("save", "Save drafts and games on this Mac", settings.save, |s, on| {
-                                s.save = on
-                            }))
-                            .child(Button::new("show-archive").small().label("Show in Finder").on_click(|_, _, cx| {
-                                // Nothing is saved until the first draft or game, so the folder
-                                // may not be there yet.
-                                let dir = paths::archive_dir();
-                                match std::fs::create_dir_all(&dir) {
-                                    Ok(()) => cx.open_with_system(&dir),
-                                    Err(err) => log::warn!(target: "brainstorm", "{}: {err}", dir.display()),
-                                }
-                            })),
-                    )
-                    .child(caption(format!(
-                        "One file per day in {}. Nothing leaves this Mac unless a 17Lands token is set.",
-                        paths::archive_dir().display()
-                    ))),
-            )
-            .child(
-                section("Overlays")
-                    .child(self.switch(
-                        "draft-overlay",
-                        "Card ratings while drafting",
-                        settings.draft_overlay,
-                        |s, on| s.draft_overlay = on,
-                    ))
-                    .child(self.switch(
-                        "deck-overlay",
-                        "What's left in your library while playing",
-                        settings.deck_overlay,
-                        |s, on| s.deck_overlay = on,
-                    ))
-                    .child(self.switch("compact", "Smaller overlays", settings.compact, |s, on| s.compact = on))
-                    .child(caption(
-                        "They show beside Arena's window, only while Arena is in front. Hover a row to see the card."
-                            .to_string(),
-                    )),
-            )
-            .child(section("Default ratings").child(groups).child(caption(format!(
-                "Whose games the win rates come from when a draft starts: all of 17Lands' players, or its top, \
-                 middle or bottom ones. Click the draft overlay's header to switch for the draft you're in. {}",
-                fetched(cards::store().newest_ratings())
-            ))))
+            .gap(px(GROUP_GAP))
+            .child(group("Your data").child(token).child(Separator::horizontal()).child(archive))
+            .child(group("Overlays").child(shown).child(Separator::horizontal()).child(ratings))
             .child(
                 div()
                     .mt_auto()
