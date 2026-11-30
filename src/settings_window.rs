@@ -209,7 +209,23 @@ impl Render for SettingsView {
             )
             .child(
                 section("Your data")
-                    .child(self.switch("save", "Save drafts and games on this Mac", settings.save, |s, on| s.save = on))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_between()
+                            .child(self.switch("save", "Save drafts and games on this Mac", settings.save, |s, on| {
+                                s.save = on
+                            }))
+                            .child(Button::new("show-archive").small().label("Show in Finder").on_click(|_, _, cx| {
+                                // Nothing is saved until the first draft or game, so the folder
+                                // may not be there yet.
+                                let dir = paths::archive_dir();
+                                match std::fs::create_dir_all(&dir) {
+                                    Ok(()) => cx.open_with_system(&dir),
+                                    Err(err) => log::warn!(target: "brainstorm", "{}: {err}", dir.display()),
+                                }
+                            })),
+                    )
                     .child(caption(format!(
                         "One file per day in {}. Nothing leaves this Mac unless a 17Lands token is set.",
                         paths::archive_dir().display()

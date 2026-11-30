@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A Show in Finder button in Settings that opens the folder your drafts and games are saved in.
+
 ## [0.1.0] - 2026-11-21
 
 ### Added
