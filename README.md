@@ -32,11 +32,11 @@ source instead, you'll need Rust (via [rustup](https://rustup.rs)) and
 The overlays hang off the top-right of Arena's window, show only while Arena is in front, and never
 take focus. Hover a row to see the whole card. Click the arrow at the end of an overlay's header to
 fold it into a tab on Arena's right edge, and the tab to open it again. In the draft overlay, click
-the header to switch whose games the win rates come from.
+the header to switch whose games the win rates come from for the draft you're in.
 
-The menu-bar icon opens Settings: your 17Lands token, whether to save your data, and which overlays
-to show. Coming from Recall or the 17Lands client? Quit it before you give Brainstorm a token, or
-everything is uploaded twice.
+The menu-bar icon opens Settings: your 17Lands token, whether to save your data, which overlays to
+show, and whose win rates a draft starts on. Coming from Recall or the 17Lands client? Quit it
+before you give Brainstorm a token, or everything is uploaded twice.
 
 Settings and saved games are in `~/Library/Application Support/brainstorm`; cached 17Lands data and
 card images are in `~/Library/Caches/brainstorm`.

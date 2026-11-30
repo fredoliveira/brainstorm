@@ -26,7 +26,8 @@ pub struct Settings {
     pub draft_collapsed: bool,
     /// The deck overlay is.
     pub deck_collapsed: bool,
-    /// Whose games the win rates come from.
+    /// Whose games the win rates come from when a draft starts. The draft overlay's header
+    /// switches for the draft in progress, and never writes here.
     pub group: Group,
 }
 

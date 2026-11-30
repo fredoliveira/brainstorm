@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format is based on
 
 - A Show in Finder button in Settings that opens the folder your drafts and games are saved in.
 
+### Changed
+
+- The ratings setting is now the default: whose win rates each draft starts on. Clicking the draft
+  overlay's header still switches between them, for the draft you're in, and no longer changes the
+  setting.
+
 ## [0.1.0] - 2026-11-21
 
 ### Added

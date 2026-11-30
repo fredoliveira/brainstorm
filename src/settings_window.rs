@@ -251,9 +251,9 @@ impl Render for SettingsView {
                             .to_string(),
                     )),
             )
-            .child(section("Ratings from").child(groups).child(caption(format!(
-                "Whose games the win rates come from: all of 17Lands' players, or its top, middle or bottom \
-                 ones. Clicking the draft overlay's header switches too. {}",
+            .child(section("Default ratings").child(groups).child(caption(format!(
+                "Whose games the win rates come from when a draft starts: all of 17Lands' players, or its top, \
+                 middle or bottom ones. Click the draft overlay's header to switch for the draft you're in. {}",
                 fetched(cards::store().newest_ratings())
             ))))
             .child(

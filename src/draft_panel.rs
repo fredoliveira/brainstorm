@@ -24,7 +24,14 @@ pub struct DraftPanel {
     draft: Entity<Draft>,
     prefs: Entity<Settings>,
     rows: Vec<Row>,
-    /// The pack and player group `rows` are for. It lags the draft and the settings while
+    /// Whose ratings to show. Each draft starts on the setting's group, and the header moves
+    /// on from it for that draft only: the setting keeps its value.
+    group: Group,
+    /// The setting as last seen, to tell when it changes.
+    default_group: Group,
+    /// The last pack seen, to tell when another draft starts.
+    latest: Option<Pack>,
+    /// The pack and player group `rows` are for. It lags the draft and the header while
     /// ratings load: the old rows stay up until the new ones are ready.
     shown: Option<(Pack, Group)>,
     /// What is being loaded, so a second request for the same thing starts nothing.
@@ -41,10 +48,14 @@ impl DraftPanel {
     pub fn new(draft: Entity<Draft>, prefs: Entity<Settings>, cx: &mut Context<Self>) -> Self {
         let subscriptions =
             [cx.observe(&draft, |this, _, cx| this.refresh(cx)), cx.observe(&prefs, |this, _, cx| this.refresh(cx))];
+        let group = prefs.read(cx).group;
         let mut panel = Self {
             draft,
             prefs,
             rows: Vec::new(),
+            group,
+            default_group: group,
+            latest: None,
             shown: None,
             loading: None,
             note: None,
@@ -94,7 +105,12 @@ impl DraftPanel {
             self.hovered = None;
         }
 
-        let group = self.prefs.read(cx).group;
+        // Choosing another group in Settings is choosing it here too.
+        let default_group = self.prefs.read(cx).group;
+        if default_group != self.default_group {
+            self.default_group = default_group;
+            self.group = default_group;
+        }
         let Some(pack) = self.draft.read(cx).pack.clone() else {
             self.load = None;
             self.loading = None;
@@ -103,7 +119,11 @@ impl DraftPanel {
             self.hovered = None;
             return;
         };
-        let target = (pack, group);
+        if self.latest.as_ref().is_some_and(|last| starts_a_draft(last, &pack)) {
+            self.group = self.default_group;
+        }
+        self.latest = Some(pack.clone());
+        let target = (pack, self.group);
         if self.shown.as_ref() == Some(&target) || self.loading.as_ref() == Some(&target) {
             return;
         }
@@ -159,12 +179,11 @@ impl DraftPanel {
         }
     }
 
-    /// Clicking the header switches to the next player group, and remembers it.
+    /// Clicking the header switches to the next player group for the rest of this draft.
+    /// Nothing is saved: the setting is only where a draft starts.
     fn cycle_group(&mut self, cx: &mut Context<Self>) {
-        let state = cx.global::<Shared>().state.clone();
-        if let Err(err) = state.update_settings(|settings| settings.group = settings.group.next()) {
-            log::warn!(target: "brainstorm", "{err}");
-        }
+        self.group = self.group.next();
+        self.refresh(cx);
     }
 
     /// Collapse the panel to its tab, or open it again, and remember which.
@@ -174,6 +193,11 @@ impl DraftPanel {
             log::warn!(target: "brainstorm", "{err}");
         }
     }
+}
+
+/// Whether `pack` is from another draft than `last`: another event, or an earlier pick.
+fn starts_a_draft(last: &Pack, pack: &Pack) -> bool {
+    last.event_name != pack.event_name || (pack.pack, pack.pick) < (last.pack, last.pick)
 }
 
 /// The pack's rows, best win rate first, and a note when the ratings are another format's.
@@ -236,7 +260,7 @@ impl Render for DraftPanel {
         if self.prefs.read(cx).draft_collapsed {
             return overlay::tab().on_click(cx.listener(|this, _, _, cx| this.toggle(cx))).into_any_element();
         }
-        let group = self.prefs.read(cx).group;
+        let group = self.group;
 
         let header = div()
             .id("header")
@@ -373,7 +397,22 @@ impl Render for DraftPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::{grade_color, style};
+    use super::{Pack, grade_color, starts_a_draft, style};
+
+    fn pack(event_name: &str, pack: i64, pick: i64) -> Pack {
+        Pack { event_name: event_name.into(), pack, pick, card_ids: Vec::new() }
+    }
+
+    #[test]
+    fn a_draft_starts_when_the_picks_go_back_or_the_event_changes() {
+        let last = pack("PremierDraft_HOB_20260811", 2, 5);
+        assert!(!starts_a_draft(&last, &pack("PremierDraft_HOB_20260811", 2, 6)));
+        assert!(!starts_a_draft(&last, &pack("PremierDraft_HOB_20260811", 3, 1)));
+        // The same pack again, as when only a setting changed.
+        assert!(!starts_a_draft(&last, &last));
+        assert!(starts_a_draft(&last, &pack("PremierDraft_HOB_20260811", 1, 1)));
+        assert!(starts_a_draft(&last, &pack("QuickDraft_HOB_20260811", 2, 6)));
+    }
 
     #[test]
     fn grades_follow_the_distance_from_the_mean() {
